@@ -42,6 +42,14 @@ const DPR = () => window.devicePixelRatio || 1;
 const fold = s => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
 const errText = e => String((e && e.message) || e);
 const GRIP = '<svg viewBox="0 0 10 14" width="9" height="12"><g fill="currentColor"><circle cx="2.5" cy="2" r="1.3"/><circle cx="7.5" cy="2" r="1.3"/><circle cx="2.5" cy="7" r="1.3"/><circle cx="7.5" cy="7" r="1.3"/><circle cx="2.5" cy="12" r="1.3"/><circle cx="7.5" cy="12" r="1.3"/></g></svg>';
+// Íconos: trazo Lucide (ISC), todos con el mismo grosor.
+const LUC = (d, sz, fill) => `<svg class="lu" viewBox="0 0 24 24" width="${sz || 16}" height="${sz || 16}" fill="${fill ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+const STAR_D = '<path d="M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.123 2.123 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.123 2.123 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.122 2.122 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.122 2.122 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.122 2.122 0 0 0 1.597-1.16z"/>';
+const starIcon = (on, sz) => LUC(STAR_D, sz || 15, on);
+const ICON_X = LUC('<path d="M18 6 6 18"/><path d="m6 6 12 12"/>', 14);
+const ICON_X_SM = LUC('<path d="M18 6 6 18"/><path d="m6 6 12 12"/>', 11);
+const ICON_MUSIC = LUC('<path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>', 40);
+const ICON_PLAY_SM = LUC('<polygon points="6 3 20 12 6 21 6 3"/>', 11, true);
 const TICK = '<svg viewBox="0 0 12 12" width="10" height="10"><path d="M2 6.5l2.6 2.6L10 3.4" fill="none" stroke="currentColor" stroke-width="2"/></svg>';
 const CHEV = '<svg viewBox="0 0 10 10" width="10" height="10"><path d="M3 1l5 4-5 4z" fill="currentColor"/></svg>';
 const hasWave = an => !!an && an.duration > 0;
@@ -59,7 +67,7 @@ function scheduleUISave() { clearTimeout(uiTimer); uiTimer = setTimeout(flushUI,
 function flushUI() {
   if (!uiTimer) return;
   clearTimeout(uiTimer); uiTimer = 0;
-  invoke('save_ui_settings', { ui: UI }).catch(e => toast('No se pudo guardar la configuración: ' + errText(e)));
+  invoke('save_ui_settings', { ui: UI }).catch(e => fail('No se guardó la configuración. Probá cambiarla de nuevo.', e));
 }
 function setUI(patch) {
   const prev = UI;
@@ -194,7 +202,7 @@ let lastSave = Promise.resolve();
 function flushSave() {
   if (!saveTimer) return lastSave;
   clearTimeout(saveTimer); saveTimer = 0;
-  lastSave = invoke('save_library', { library: lib }).catch(e => toast('No se pudo guardar: ' + e));
+  lastSave = invoke('save_library', { library: lib }).catch(e => fail('No se guardaron los últimos cambios. Probá de nuevo; si sigue, cerrá y volvé a abrir la app.', e));
   return lastSave;
 }
 function dropPendingSave() { clearTimeout(saveTimer); saveTimer = 0; }
@@ -384,12 +392,15 @@ $('#btn-clear').onclick = () => {
   computeView(); renderFilters(); layoutList(); renderList(true);
 };
 async function pickMainFolder() {
-  try { await flushSave(); const st = await invoke('pick_folder'); if (st) { subCache = {}; applyState(st); } } catch (e) { toast('Error: ' + errText(e)); }
+  try { await flushSave(); const st = await invoke('pick_folder'); if (st) { subCache = {}; applyState(st); } } catch (e) { fail('No pude abrir esa carpeta. Probá elegir otra.', e); }
 }
 $('#w-pick').onclick = pickMainFolder;
 $('#btn-rescan').onclick = async () => {
-  toast('Reescaneando...');
-  try { await flushSave(); applyState(await invoke('rescan')); toast('Listo'); } catch (e) { toast('Error: ' + errText(e)); }
+  const btn = $('#btn-rescan'); if (btn.classList.contains('busy')) return;
+  btn.classList.add('busy'); btn.textContent = 'Leyendo…';
+  try { await flushSave(); applyState(await invoke('rescan')); toast('Carpeta actualizada: ' + S.files.length + ' temas'); }
+  catch (e) { fail('No pude volver a leer la carpeta. ¿La moviste o desconectaste el disco?', e, { label: 'Elegir carpeta', fn: pickMainFolder }); }
+  finally { btn.classList.remove('busy'); btn.textContent = 'Reescanear'; }
 };
 $('#sort').onchange = e => { sortBy = e.target.value; computeView(); layoutList(); renderList(true); e.target.blur(); };
 function randomTrack() {
@@ -457,7 +468,7 @@ async function setCoverFor(ids, src) {
       coverVer[id] = Date.now();
       if (r && r.warning) warn = r.warning;
       n++;
-    } catch (e) { toast('No se pudo cambiar la portada: ' + errText(e), 3500); }
+    } catch (e) { fail('No pude cambiar la portada. Probá con otra imagen (JPG o PNG).', e); }
     finally { if (keep) restoreAudio(keep); }
   }
   undoStack.length = 0;
@@ -554,7 +565,8 @@ const trackHas = (id, cat, val) => { const t = T(id); return !!t && (t.tags[cat]
 function renderList(force) {
   if (renaming === 'list') return;
   if (!view.length) {
-    inner.innerHTML = S.files.length ? '<div class="empty">Ningún tema coincide con los filtros.</div>' : '<div class="empty">No hay temas en la carpeta.<br><button class="btn" id="e-folder">Elegir carpeta</button></div>';
+    inner.innerHTML = S.files.length ? '<div class="empty">Ningún tema coincide con los filtros.<br><button class="btn" id="e-clear">Limpiar filtros</button></div>' : '<div class="empty">No hay temas en la carpeta.<br>Agregá audios a la carpeta, arrastralos acá, o elegí otra.<br><button class="btn" id="e-folder">Elegir carpeta</button></div>';
+    const bc = $('#e-clear'); if (bc) bc.onclick = () => $('#btn-clear').click();
     inner.style.height = 'auto'; lastKey = '';
     const b = $('#e-folder'); if (b) b.onclick = pickMainFolder;
     return;
@@ -577,7 +589,7 @@ function renderList(force) {
     const cu = coverURL(f);
     const cls = (selected.has(f.id) ? ' sel' : '') + (f.id === curId ? ' cur' : '') + (qk && trackHas(f.id, quick.cat, quick.val) ? ' has' : '');
     html += `<div class="row${cls}" data-id="${esc(f.id)}" draggable="false" style="top:${offsets[i]}px;height:${ROW_H + subs.length * SUB_H}px">
-      <div class="rmain">${quick.on ? `<span class="qind">${TICK}</span><button class="qplay" data-act="qplay" title="Escuchar este tema"><svg viewBox="0 0 16 16" width="10" height="10"><path d="M4 2l10 6-10 6z" fill="currentColor"/></svg></button>` : ''}<span class="star${t && t.fav ? ' on' : ''}" data-act="fav">${t && t.fav ? '★' : '☆'}</span>
+      <div class="rmain">${quick.on ? `<span class="qind">${TICK}</span><button class="qplay" data-act="qplay" title="Escuchar este tema"><svg viewBox="0 0 16 16" width="10" height="10"><path d="M4 2l10 6-10 6z" fill="currentColor"/></svg></button>` : ''}<span class="star${t && t.fav ? ' on' : ''}" data-act="fav" title="Favorito (F)">${starIcon(t && t.fav)}</span>
       <span class="rcov">${cu ? `<img loading="lazy" decoding="async" draggable="false" alt="" src="${esc(cu)}">` : ''}</span>
       <span class="rname" title="${esc(f.name)}">${esc(dn(f))}</span><span class="rtags">${tagsChips(t, 4)}</span>
       <span class="rdur">${hasWave(an) ? fmt(an.duration) : ''}</span><span class="rbpm">${an && an.bpm ? '~' + Math.round(an.bpm) : ''}</span>
@@ -604,7 +616,7 @@ function renderGrid(force) {
     const cls = (selected.has(f.id) ? ' sel' : '') + (f.id === curId ? ' cur' : '') + (qk && trackHas(f.id, quick.cat, quick.val) ? ' has' : '');
     const meta = [hasWave(an) ? fmt(an.duration) : '', an && an.bpm ? '~' + Math.round(an.bpm) + ' BPM' : '', t && t.moments.length ? t.moments.length + (t.moments.length === 1 ? ' momento' : ' momentos') : ''].filter(Boolean).join(' · ');
     html += `<div class="row gcard${cls}" data-id="${esc(f.id)}" draggable="false" style="left:${x}px;top:${y}px;width:${gridCW}px;height:${gridCW + GRID_INFO}px">
-      <div class="gcov" style="height:${gridCW}px">${cu ? `<img loading="lazy" decoding="async" draggable="false" alt="" src="${esc(cu)}">` : '<span class="gnone">♪</span>'}<span class="star${t && t.fav ? ' on' : ''}" data-act="fav">${t && t.fav ? '★' : '☆'}</span>${f.id === curId && !audio.paused ? '<span class="gplay">▶</span>' : ''}</div>
+      <div class="gcov" style="height:${gridCW}px">${cu ? `<img loading="lazy" decoding="async" draggable="false" alt="" src="${esc(cu)}">` : `<span class="gnone">${ICON_MUSIC}</span>`}<span class="star${t && t.fav ? ' on' : ''}" data-act="fav" title="Favorito (F)">${starIcon(t && t.fav)}</span>${f.id === curId && !audio.paused ? `<span class="gplay">${ICON_PLAY_SM}</span>` : ''}</div>
       <div class="rname gname" title="${esc(f.name)}">${esc(dn(f))}</div><div class="gmeta">${esc(meta)}</div></div>`;
   }
   inner.innerHTML = html;
@@ -820,7 +832,7 @@ function startTrackDrag(id) {
   const f = byId.get(id); if (!f) return;
   const st = effectiveStart(f);
   if (UI.dragTrimmed && st > 0.3) dragFragment(id, st, null);
-  else invoke('start_drag', { path: f.path }).catch(err => toast('No se pudo arrastrar: ' + errText(err)));
+  else invoke('start_drag', { path: f.path }).catch(err => fail('No pude arrastrar el tema. Probá con "Mostrar en carpeta" y arrastralo desde ahí.', err, { label: 'Mostrar en carpeta', fn: () => curId && revealCur() }));
 }
 function playerFragment() {
   if (!curId) return null;
@@ -875,7 +887,7 @@ async function dragFragment(id, start, end) {
   try { await invoke('drag_fragment', { id, start, end }); }
   catch (err) {
     if (errText(err).includes('NEEDS_WAV')) prepareWav(id, start, end);
-    else toast('No se pudo arrastrar: ' + errText(err));
+    else fail('No pude arrastrar el tema. Probá con "Mostrar en carpeta" y arrastralo desde ahí.', err, { label: 'Mostrar en carpeta', fn: () => curId && revealCur() });
   }
 }
 function wavRate(ab) {
@@ -924,7 +936,7 @@ async function prepareWav(id, start, end) {
     const data = toB64(encodeWav(buf, start, end));
     await invoke('save_fragment_wav', { id, start, end, data });
     toast('Fragmento listo: arrastralo de nuevo');
-  } catch (err) { toast('No se pudo preparar el fragmento: ' + errText(err)); }
+  } catch (err) { fail('No pude preparar el fragmento. Podés arrastrar el tema entero mientras tanto.', err); }
   finally { preparing = false; }
 }
 
@@ -1029,7 +1041,7 @@ function tagEditor(cat, scope) {
   const chip = (v, x) => {
     const c = cnt(v), on = n > 0 && c === n, half = c > 0 && c < n;
     const st = on ? `background:${rgba(col, .5)};border-color:${rgba(col, 1)}` : half ? `background:${rgba(col, .26)};border-color:${rgba(col, 1)}` : `background:${rgba(col, .1)};border-color:${rgba(col, .35)}`;
-    return `<button class="chip${on ? ' on' : ''}${half ? ' half' : ''}" data-tt="1" data-scope="${esc(scope)}" data-cat="${esc(cat.id)}" data-val="${esc(v)}" style="${st}"${half ? ' title="Lo tienen algunos de los temas"' : ''}>${esc(v)}${x && on ? ' ×' : ''}</button>`;
+    return `<button class="chip${on ? ' on' : ''}${half ? ' half' : ''}" data-tt="1" data-scope="${esc(scope)}" data-cat="${esc(cat.id)}" data-val="${esc(v)}" style="${st}"${half ? ' title="Lo tienen algunos de los temas"' : ''}>${esc(v)}${x && on ? ICON_X_SM : ''}</button>`;
   };
   const big = cat.values.length > BIG_CAT, key = scope + '|' + cat.id, all = expCats.has(key);
   const head = `<div class="te-l"><span class="dot" style="background:${rgba(mute(cat.color), 1)}"></span>${esc(cat.name)}<small>${cat.multi ? '' : 'uno solo'}</small></div>`;
@@ -1101,7 +1113,7 @@ function momentRow(m, active) {
       <span class="mlab" data-f="label" title="Doble clic para renombrar">${esc(m.label)}</span>
       <button class="ib txt" data-act="mcue" title="Agregar este momento al guion">Al guion</button>
       <button class="ib txt" data-act="mtags">${open ? 'Listo' : 'Etiq.'}</button>
-      <button class="ib" data-act="mdel" title="Borrar">×</button>
+      <button class="ib" data-act="mdel" title="Borrar momento">${ICON_X}</button>
     </div>
     <div class="mom-drag"><span class="dh" data-id="${esc(curId)}" data-start="${m.start}" data-end="${m.end != null ? m.end : ''}" title="Arrastrar este fragmento afuera">${GRIP}Arrastrar</span></div>
     <div class="mom-tags">${tagsHTML}</div></div>`;
@@ -1124,7 +1136,7 @@ function renderDetail() {
     <h2 class="ren" title="${esc(f.name)} (doble clic para renombrar)">${esc(dn(f))}</h2>
     <div class="d-meta" id="d-meta">${esc(f.ext.toUpperCase())}${hasWave(an) ? ' · ' + fmt(an.duration) : ''}${an && an.bpm ? ' · ~' + Math.round(an.bpm) + ' BPM' : ''}</div>
     <div class="d-start">Empieza en <b>${fmt(st, true)}</b> (${manual ? 'a mano' : 'auto'})<span class="ds-b"><button class="btn" data-act="setstart" title="Usar el momento actual de reproducción como inicio (S)">Marcar acá</button><button class="btn" data-act="autostart"${manual ? '' : ' disabled style="opacity:.5;cursor:default"'}>Automático</button></span></div>
-    <div class="d-btns"><button class="btn" data-act="reveal">Mostrar en carpeta</button><button class="btn${t.fav ? ' on' : ''}" data-act="dfav">${t.fav ? '★ Favorito' : '☆ Favorito'}</button></div>
+    <div class="d-btns"><button class="btn" data-act="reveal">Mostrar en carpeta</button><button class="btn${t.fav ? ' on' : ''}" data-act="dfav">${starIcon(t.fav, 14)} Favorito</button></div>
     <div id="drag" draggable="false"><span class="t">${GRIP}Arrastrar tema afuera</span><small>Para un fragmento, usá el asa de cada momento</small></div>
     <div class="dsec">Momentos${pend != null ? `<span class="pend">inicio en ${fmt(pend, true)}</span>` : ''}<span class="grow"></span><button class="btn" data-act="addmom" style="text-transform:none;letter-spacing:0">Inicio (I)</button><button class="btn" data-act="outmom" style="text-transform:none;letter-spacing:0">Fin (O)</button></div>
     ${moms.length ? '<div class="hint">Elegí un momento para ajustarlo con los tiradores de la onda. Doble clic en el nombre para renombrarlo.</div>' : ''}
@@ -1173,7 +1185,7 @@ $('#detail').addEventListener('click', e => {
   if (mrow && !e.target.closest('[data-act="mdel"],.mom-tags') && selMom !== mrow.dataset.mid) selectMoment(mrow.dataset.mid);
   const b = e.target.closest('[data-act]'); if (!b || b.disabled) return;
   const act = b.dataset.act, mid = mrow && mrow.dataset.mid;
-  if (act === 'reveal') invoke('reveal', { path: byId.get(curId).path }).catch(err => toast('Error: ' + err));
+  if (act === 'reveal') revealCur();
   else if (act === 'dfav') toggleFav(curId);
   else if (act === 'addmom') markIn();
   else if (act === 'outmom') markOut();
@@ -1258,9 +1270,27 @@ function confirmBtn(btn, fn, label) {
 // ---------- toast ----------
 let toastT = 0;
 function toast(msg, ms) {
-  const t = $('#toast'); t.textContent = msg; t.hidden = false;
+  const t = $('#toast'); t.classList.remove('err'); t.textContent = msg; t.hidden = false;
   clearTimeout(toastT); toastT = setTimeout(() => { t.hidden = true; }, ms || 2200);
 }
+
+// Error con salida: qué pasó, cómo seguir, y el detalle técnico plegado.
+function fail(msg, err, action) {
+  const t = $('#toast'); clearTimeout(toastT);
+  const raw = err == null ? '' : (typeof errText === 'function' ? errText(err) : String(err));
+  t.innerHTML = '';
+  t.classList.add('err');
+  const m = document.createElement('span'); m.textContent = msg; t.appendChild(m);
+  const bar = document.createElement('span'); bar.className = 'tbtns';
+  if (action) { const b = document.createElement('button'); b.className = 'btn'; b.textContent = action.label; b.onclick = () => { hideToast(); action.fn(); }; bar.appendChild(b); }
+  if (raw) { const d = document.createElement('button'); d.className = 'btn'; d.textContent = 'Ver detalle'; d.onclick = () => { const pre = document.createElement('code'); pre.textContent = raw; t.appendChild(pre); d.remove(); clearTimeout(toastT); }; bar.appendChild(d); }
+  const x = document.createElement('button'); x.className = 'ib'; x.title = 'Cerrar'; x.innerHTML = ICON_X; x.onclick = hideToast; bar.appendChild(x);
+  t.appendChild(bar); t.hidden = false;
+  toastT = setTimeout(hideToast, 9000);
+  if (err != null) console.error(err);
+}
+function hideToast() { const t = $('#toast'); t.hidden = true; t.classList.remove('err'); }
+function revealCur() { if (!curId || !byId.get(curId)) return; invoke('reveal', { path: byId.get(curId).path }).catch(err => fail('No encuentro el archivo. Puede que lo hayas movido o renombrado fuera de la app.', err, { label: 'Reescanear', fn: () => $('#btn-rescan').click() })); }
 
 // ---------- reproductor ----------
 const audio = $('#audio');
@@ -1942,7 +1972,7 @@ async function onDrop(p) {
     const r = await invoke('import_files', { paths });
     if (r && r.state) applyState(r.state);
     toast('Agregados: ' + (r ? r.added : 0) + (r && r.skipped > 0 ? ' · ya estaban: ' + r.skipped : ''));
-  } catch (err) { toast('No se pudo importar: ' + errText(err)); }
+  } catch (err) { fail('No pude importar ese archivo. Fijate que sea un audio (MP3, WAV, FLAC, M4A u OGG).', err); }
 }
 
 // ---------- eventos del motor ----------
@@ -2038,10 +2068,10 @@ $('#settings').addEventListener('click', async e => {
     if (openRoots.has(key)) openRoots.delete(key); else { openRoots.add(key); if (!subCache[key]) { loadSubs(key); return; } }
     renderSettings();
   }
-  else if (k === 'addroot') { try { await flushSave(); const st = await invoke('add_root'); if (st) applyState(st); } catch (err) { toast('Error: ' + errText(err)); } }
+  else if (k === 'addroot') { try { await flushSave(); const st = await invoke('add_root'); if (st) applyState(st); } catch (err) { fail('No pude agregar esa carpeta. Probá elegir otra.', err); } }
   else if (k === 'pickmain') pickMainFolder();
   else if (k === 'rmroot') confirmBtn(b, async () => {
-    try { await flushSave(); const st = await invoke('remove_root', { key }); openRoots.delete(key); delete subCache[key]; applyState(st); } catch (err) { toast('Error: ' + errText(err)); }
+    try { await flushSave(); const st = await invoke('remove_root', { key }); openRoots.delete(key); delete subCache[key]; applyState(st); } catch (err) { fail('No pude quitar la carpeta. Probá de nuevo.', err); }
   }, '¿Seguro?');
 });
 $('#settings').addEventListener('change', e => {
@@ -2051,7 +2081,7 @@ $('#settings').addEventListener('change', e => {
   if (c.checked) ex.delete(rel); else ex.add(rel);
   r.excluded = [...ex]; renderSettings();
   const list = r.excluded.slice();
-  exclChain = exclChain.then(() => invoke('set_excluded', { key, excluded: list })).then(st => { if (st) applyState(st); }).catch(err => toast('Error: ' + errText(err)));
+  exclChain = exclChain.then(() => invoke('set_excluded', { key, excluded: list })).then(st => { if (st) applyState(st); }).catch(err => fail('No se guardó el cambio de subcarpetas. Probá de nuevo.', err));
 });
 
 // ---------- gestor de categorías ----------
@@ -2065,7 +2095,7 @@ function renderModal() {
     <div class="mcat-h"><input type="text" data-m="name" value="${esc(c.name)}"><input type="color" data-m="color" value="${/^#[0-9a-f]{6}$/i.test(c.color) ? c.color : '#8f897c'}" title="Color">
       <label><input type="checkbox" data-m="multi" ${c.multi ? 'checked' : ''}>Varios valores</label>
       <button class="btn" data-m="delcat">Borrar categoría</button></div>
-    <div class="mvals">${c.values.map(v => `<span class="mval"><span class="mval-t" data-m="renval" data-val="${esc(v)}" title="Doble clic para renombrar">${esc(v)}</span><button data-m="delval" data-val="${esc(v)}" title="Borrar valor">×</button></span>`).join('') || '<span style="color:var(--dim2)">Sin valores</span>'}</div>
+    <div class="mvals">${c.values.map(v => `<span class="mval"><span class="mval-t" data-m="renval" data-val="${esc(v)}" title="Doble clic para renombrar">${esc(v)}</span><button data-m="delval" data-val="${esc(v)}" title="Borrar valor">${ICON_X_SM}</button></span>`).join('') || '<span style="color:var(--dim2)">Sin valores</span>'}</div>
     <div class="madd"><input type="text" data-m="addval" placeholder="Nuevo valor (Enter)"></div></div>`).join('')}
   <div class="mnew"><input type="text" id="newcat" placeholder="Nombre de categoría nueva"><button class="btn gold" data-m="newcat">Crear</button></div>
   </div></div>`;
@@ -2289,7 +2319,7 @@ async function cropExport() {
 async function cropApply() {
   const s = cropS; if (!s) return;
   try { const res = await cropExport(); const o = s.o; closeCrop(); o.onApply(res); }
-  catch (e) { toast('No se pudo recortar esta imagen: ' + errText(e), 3500); }
+  catch (e) { fail('No pude recortar esta imagen. Probá con otra o usala sin recortar.', e); }
 }
 {
   let cd = null;
@@ -2400,7 +2430,7 @@ function renderCues() {
   const sets = lib.cues.sets, st = curSet(), fade = UI.cueTransition === 'fade';
   const items = st ? st.items.slice().sort((a, b) => a.n - b.n) : [];
   const rangeOK = !!(rangeSel && Math.abs(rangeSel.a - rangeSel.b) > 0.3);
-  cuesEl.innerHTML = `<div class="ch"><b>Modo guion</b><span class="grow"></span><button class="ib" data-c="close" title="Cerrar (G)">×</button></div>
+  cuesEl.innerHTML = `<div class="ch"><b>Modo guion</b><span class="grow"></span><button class="ib" data-c="close" title="Cerrar (G)">${ICON_X}</button></div>
     <div class="cset"><label>Guion <select data-c="set">${sets.length ? sets.map(x => `<option value="${esc(x.id)}"${st && x.id === st.id ? ' selected' : ''}>${esc(x.name)}</option>`).join('') : '<option value="">(ninguno todavía)</option>'}</select></label></div>
     <div class="cbtns"><button class="btn" data-c="new">Nuevo</button><button class="btn" data-c="ren"${st ? '' : ' disabled'}>Renombrar</button><button class="btn" data-c="dup"${st ? '' : ' disabled'}>Duplicar</button><button class="btn" data-c="delset"${st ? '' : ' disabled'}>Borrar</button></div>
     <div class="ctrans"><span>Transición</span><div class="seg"><button data-c="tr" data-v="cut" class="${fade ? '' : 'on'}">Corte seco</button><button data-c="tr" data-v="fade" class="${fade ? 'on' : ''}">Fundido cruzado</button></div>
@@ -2413,7 +2443,7 @@ function renderCues() {
         <input class="cnum" type="text" inputmode="numeric" value="${it.n}" data-c="num" title="Número de disparo (1 a 20)">
         <div class="cbody"><div class="ctrk" title="${esc(trackLabel(it.track))}">${esc(trackLabel(it.track))}</div><div class="csub"><span class="crng">${esc(rangeTxt(it))}</span>
         <input class="clab" type="text" placeholder="Etiqueta (opcional)" value="${esc(it.label)}" data-c="lab" autocomplete="off" spellcheck="false"></div></div>
-        <div class="cact"><button class="ib cplay" data-c="play" title="Disparar (Ctrl + ${it.n > 10 ? 'Shift + ' : ''}${it.n % 10})">${ICON_PLAY}</button><button class="ib txt" data-c="edit">${ed ? 'Listo' : 'Editar'}</button><button class="ib" data-c="delcue" title="Quitar del guion">×</button></div></div>
+        <div class="cact"><button class="ib cplay" data-c="play" title="Disparar (Ctrl + ${it.n > 10 ? 'Shift + ' : ''}${it.n % 10})">${ICON_PLAY}</button><button class="ib txt" data-c="edit">${ed ? 'Listo' : 'Editar'}</button><button class="ib" data-c="delcue" title="Quitar del guion">${ICON_X}</button></div></div>
         ${ed ? `<div class="cedit"><label>Inicio <input class="tin" data-c="s" value="${fmt(it.start, true)}"></label><button class="btn" data-c="hs" title="Usar la posición actual del reproductor">Posición actual</button>
           <label>Fin <input class="tin" data-c="e" value="${it.end != null ? fmt(it.end, true) : ''}" placeholder="sin fin"></label><button class="btn" data-c="he" title="Usar la posición actual del reproductor">Posición actual</button><button class="btn" data-c="goto">Ver el tema</button></div>` : ''}
         <div class="cprog"><i></i></div></div>`;
@@ -2614,6 +2644,11 @@ if (MOCK) {
 } else {
   invoke = TAURI.core.invoke; convertFileSrc = TAURI.core.convertFileSrc; listen = TAURI.event.listen;
 }
+function showLoading() {
+  $('#count').textContent = 'Leyendo tu carpeta…';
+  $('#list-inner').style.height = '';
+  $('#list-inner').innerHTML = '<div class="loading"><div class="bar"></div>Leyendo tu carpeta de música…</div>';
+}
 (async function init() {
   if (MOCK) { const b = document.createElement('div'); b.className = 'badge-test'; b.textContent = 'MODO PRUEBA'; document.body.appendChild(b); }
   try {
@@ -2626,8 +2661,9 @@ if (MOCK) {
     await listen('tauri://drag-enter', () => { $('#dropov').hidden = false; });
     await listen('tauri://drag-leave', () => { $('#dropov').hidden = true; });
     await listen('tauri://drag-drop', ev => onDrop(ev.payload));
+    showLoading();
     applyState(await invoke('get_state'));
-  } catch (e) { toast('Error al iniciar: ' + e); console.error(e); }
+  } catch (e) { fail('La app no arrancó bien. Cerrala y volvé a abrirla.', e); console.error(e); }
   resizeWave();
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { buildWaveCache(); drawWave(); });
 })();

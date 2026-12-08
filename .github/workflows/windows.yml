@@ -2,7 +2,7 @@ name: Windows
 
 on:
   push:
-    branches: [v3, main]
+    branches: [v3, main, v0-4-1]
     paths:
       - "src-tauri/**"
       - "ui/**"
@@ -40,17 +40,20 @@ jobs:
           name: Clasificador-de-musica
           path: dist/Clasificador-de-musica.zip
 
-      - name: Publicar release v0.4.0
+      - name: Publicar release
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if gh release view v0.4.0 >/dev/null 2>&1; then
-            gh release upload v0.4.0 dist/Clasificador-de-musica.zip --clobber
+          if [ "${{ github.ref_name }}" = "v0-4-1" ]; then
+            TAG=v0.4.1; FLAGS="--prerelease"
+            NOTES="Versión 0.4.1 (prueba): foco y selección en crema en vez del azul de Windows, textos secundarios más legibles, íconos uniformes, errores que dicen cómo seguir (con Ver detalle), aviso de carga al leer la carpeta y Limpiar filtros en la lista vacía. Descargá el zip, descomprimilo y abrí Clasificador-de-musica.exe."
           else
-            gh release create v0.4.0 dist/Clasificador-de-musica.zip \
-              --target "${{ github.sha }}" \
-              --title "Clasificador de música 0.4" \
-              --notes "Versión 0.4: carpetas extra con subcarpetas excluibles, portadas (las del archivo y las que ponés en la app), renombrar temas, silencio inicial y mejoras en el zoom de la onda. Descargá el zip, descomprimilo y abrí Clasificador-de-musica.exe." \
-              --latest
+            TAG=v0.4.0; FLAGS="--latest"
+            NOTES="Versión 0.4. Descargá el zip, descomprimilo y abrí Clasificador-de-musica.exe."
+          fi
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" dist/Clasificador-de-musica.zip --clobber
+          else
+            gh release create "$TAG" dist/Clasificador-de-musica.zip --target "${{ github.sha }}" --title "Clasificador de música ${TAG#v}" --notes "$NOTES" $FLAGS
           fi
