@@ -447,15 +447,46 @@ function softRefresh() {
   computeCounts(); computeView(); renderFilters(); layoutList(); renderList(true); renderDetail(); updateRange(); drawWave();
 }
 const targetIds = () => selected.size ? [...selected].filter(id => byId.has(id)) : (curId ? [curId] : []);
-async function setCoverFor(ids, src) {
+// Dentro del archivo, la portada va siempre en JPEG: WebP (lo que suele bajar de YouTube),
+// GIF o BMP adentro de un MP3 no los lee Windows ni la mayoría de los programas.
+async function toJpegCover(src) {
+  let blob;
+  if (src.data) {
+    const bin = atob(src.data), u = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+    if (u[0] === 0xFF && u[1] === 0xD8) return { data: src.data, ext: 'jpg' };
+    blob = new Blob([u]);
+  } else if (src.path) {
+    blob = await (await fetch(convertFileSrc(src.path))).blob();
+    const head = new Uint8Array(await blob.slice(0, 2).arrayBuffer());
+    if (head[0] === 0xFF && head[1] === 0xD8) return src;
+  } else return src;
+  let bmp;
+  try { bmp = await createImageBitmap(blob); }
+  catch (e) { // algunos formatos no entran por createImageBitmap: probar con <img>
+    const url = URL.createObjectURL(blob);
+    try { bmp = await new Promise((res, rej) => { const im = new Image(); im.onload = () => res(im); im.onerror = () => rej(e); im.src = url; }); }
+    finally { setTimeout(() => URL.revokeObjectURL(url), 5000); }
+  }
+  const bw = bmp.naturalWidth || bmp.width, bh = bmp.naturalHeight || bmp.height;
+  const k = Math.min(1, 1400 / Math.max(bw, bh));
+  const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(bw * k)); c.height = Math.max(1, Math.round(bh * k));
+  const g = c.getContext('2d'); g.fillStyle = '#000'; g.fillRect(0, 0, c.width, c.height); g.imageSmoothingQuality = 'high'; g.drawImage(bmp, 0, 0, c.width, c.height);
+  const out = await new Promise((res, rej) => c.toBlob(b => b ? res(b) : rej(new Error('vacío')), 'image/jpeg', 0.92));
+  return { data: await readB64(out), ext: 'jpg' };
+}
+async function setCoverFor(ids, src, opt) {
+  opt = opt || {};
+  const mode = opt.mode || UI.coverMode;
   ids = ids.filter(id => byId.has(id));
-  if (!ids.length) { toast('Elegí un tema primero'); return; }
+  if (!ids.length) { if (!opt.quiet) toast('Elegí un tema primero'); return 0; }
+  if (mode === 'file') { try { src = await toJpegCover(src); } catch (e) { fail('No pude leer esa imagen. Probá con otra (JPG, PNG o WebP).', e); return 0; } }
   try { await flushSave(); } catch (e) { }
   let n = 0, warn = null;
   for (const id of ids) {
-    const keep = (id === curId && UI.coverMode === 'file') ? releaseAudio() : null;
+    const keep = (id === curId && mode === 'file') ? releaseAudio() : null;
     try {
-      const r = await invoke('set_cover', Object.assign({ id, mode: UI.coverMode }, src));
+      const r = await invoke('set_cover', Object.assign({ id, mode }, src));
       if (r && r.library) { lib = normalizeLib(r.library); S.library = lib; }
       if (r && r.file) {
         const old = byId.get(id), i = S.files.findIndex(x => x.id === id);
@@ -472,7 +503,27 @@ async function setCoverFor(ids, src) {
   }
   undoStack.length = 0;
   softRefresh();
-  if (n) toast(warn ? warn : (n > 1 ? 'Portada puesta en ' + n + ' temas' : 'Portada actualizada'), warn ? 4500 : 2200);
+  if (n && !opt.quiet) toast(warn ? warn : (n > 1 ? 'Portada puesta en ' + n + ' temas' : 'Portada actualizada'), warn ? 4500 : 2200);
+  return n;
+}
+// Portadas que ya se guardaron en archivos con un formato que otros programas no leen:
+// se reescriben como JPEG + ID3v2.3 a partir de la copia que la app guardó aparte.
+async function auditCovers() {
+  let ids = [];
+  try { ids = await invoke('cover_audit'); } catch (e) { return; }
+  ids = (ids || []).filter(id => byId.has(id) && coverPath(byId.get(id)));
+  if (!ids.length) return;
+  notice((ids.length === 1 ? '1 tema tiene' : ids.length + ' temas tienen') + ' la portada guardada en un formato que Windows y otros programas no leen. La app la puede reescribir sin perderla.',
+    { label: 'Reparar portadas', fn: () => repairCovers(ids) });
+}
+async function repairCovers(ids) {
+  let ok = 0, bad = 0;
+  for (let i = 0; i < ids.length; i++) {
+    toast('Reparando portadas: ' + (i + 1) + ' de ' + ids.length, 60000);
+    const f = byId.get(ids[i]); const p = f && coverPath(f); if (!p) { bad++; continue; }
+    try { ok += await setCoverFor([ids[i]], { path: p }, { mode: 'file', quiet: true }); } catch (e) { bad++; }
+  }
+  toast(bad ? 'Portadas reparadas: ' + ok + '. No pude con ' + bad + '.' : 'Listo: ' + ok + (ok === 1 ? ' portada reparada' : ' portadas reparadas'), 4000);
 }
 const EXT_BY_TYPE = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/jpg': 'jpg', 'image/webp': 'webp' };
 function readB64(blob) {
@@ -1269,7 +1320,7 @@ function confirmBtn(btn, fn, label) {
 // ---------- toast ----------
 let toastT = 0;
 function toast(msg, ms) {
-  const t = $('#toast'); t.classList.remove('err'); t.textContent = msg; t.hidden = false;
+  const t = $('#toast'); t.classList.remove('err', 'note'); t.textContent = msg; t.hidden = false;
   clearTimeout(toastT); toastT = setTimeout(() => { t.hidden = true; }, ms || 2200);
 }
 
@@ -1288,7 +1339,8 @@ function fail(msg, err, action) {
   toastT = setTimeout(hideToast, 9000);
   if (err != null) console.error(err);
 }
-function hideToast() { const t = $('#toast'); t.hidden = true; t.classList.remove('err'); }
+function notice(msg, action) { fail(msg, null, action); $('#toast').classList.add('note'); clearTimeout(toastT); toastT = setTimeout(hideToast, 20000); }
+function hideToast() { const t = $('#toast'); t.hidden = true; t.classList.remove('err', 'note'); }
 function revealCur() { if (!curId || !byId.get(curId)) return; invoke('reveal', { path: byId.get(curId).path }).catch(err => fail('No encuentro el archivo. Puede que lo hayas movido o renombrado fuera de la app.', err, { label: 'Reescanear', fn: () => $('#btn-rescan').click() })); }
 
 // ---------- reproductor ----------
@@ -2669,6 +2721,7 @@ function showLoading() {
     await listen('tauri://drag-drop', ev => onDrop(ev.payload));
     showLoading();
     applyState(await invoke('get_state'));
+    setTimeout(auditCovers, 1500);
   } catch (e) { fail('La app no arrancó bien. Cerrala y volvé a abrirla.', e); console.error(e); }
   resizeWave();
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { buildWaveCache(); drawWave(); });
@@ -2780,6 +2833,7 @@ function makeMock() {
       if (cmd === 'remove_root') { if (!args.key) throw 'La carpeta principal no se quita: cambiala con "Cambiar carpeta principal".'; st.roots = st.roots.filter(r => r.key !== args.key); log('remove_root', args.key); return buildState(); }
       if (cmd === 'set_excluded') { st.roots.find(r => r.key === args.key).excluded = args.excluded; log('set_excluded', args.key, JSON.stringify(args.excluded)); return buildState(); }
       if (cmd === 'list_subfolders') { log('list_subfolders', args.key); return subs(args.key); }
+      if (cmd === 'cover_audit') return allFiles.slice(0, 2).map(f => f.id);
       if (cmd === 'set_cover') {
         const f = allFiles.find(x => x.id === args.id); if (!f) throw 'No existe el tema';
         f.cover = args.data ? 'data:image/' + (args.ext === 'jpg' ? 'jpeg' : args.ext) + ';base64,' + args.data : args.path;

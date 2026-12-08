@@ -84,5 +84,18 @@ pub fn write_front_cover(path: &Path, data: &[u8], ext: &str) -> Result<(), Stri
     };
     tag.remove_picture_type(PictureType::CoverFront);
     tag.push_picture(Picture::unchecked(data.to_vec()).pic_type(PictureType::CoverFront).mime_type(mime).build());
-    tf.save_to_path(path, WriteOptions::default()).map_err(|e| e.to_string())
+    // ID3v2.3: es la versión que leen bien Windows, CapCut y casi cualquier reproductor.
+    // (lofty escribe v2.4 por defecto, y varios programas pierden ahí la portada y los datos).
+    let mut wo = WriteOptions::default();
+    let wo = wo.use_id3v23(true);
+    tf.save_to_path(path, wo).map_err(|e| e.to_string())
+}
+
+/// Versión mayor de la etiqueta ID3v2 al principio del archivo (3 = v2.3, 4 = v2.4), si tiene.
+pub fn id3_major(path: &Path) -> Option<u8> {
+    use std::io::Read;
+    let mut f = std::fs::File::open(path).ok()?;
+    let mut h = [0u8; 4];
+    f.read_exact(&mut h).ok()?;
+    if &h[..3] == b"ID3" { Some(h[3]) } else { None }
 }

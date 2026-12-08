@@ -1270,6 +1270,35 @@ fn reveal(path: String) -> Result<(), String> {
     Ok(())
 }
 
+/// Temas cuya portada guardada dentro del archivo otros programas no leen bien:
+/// imagen WebP/GIF/BMP, o MP3 con etiqueta ID3v2.4. La UI los reescribe como JPEG + v2.3.
+#[tauri::command]
+async fn cover_audit(st: TState<'_, AppState>) -> Result<Vec<String>, String> {
+    let st = st.inner().clone();
+    let (files, emb) = {
+        let inner = st.inner.lock().unwrap();
+        if !main_ok(&inner) {
+            return Ok(vec![]);
+        }
+        (inner.files.clone(), data_dir(&inner.folder).join("portadas").join("emb"))
+    };
+    let mut out = Vec::new();
+    for f in files.iter() {
+        if !["mp3", "m4a", "flac", "ogg"].contains(&f.ext.as_str()) {
+            continue;
+        }
+        let h = emb_hash(f);
+        let ext = ["jpg", "png", "webp", "gif", "bmp"].iter().find(|e| emb.join(format!("{}.{}", h, e)).is_file()).copied();
+        let Some(ext) = ext else { continue };
+        let bad_img = !(ext == "jpg" || ext == "png");
+        let bad_tag = f.ext == "mp3" && covers::id3_major(Path::new(&f.path)) == Some(4);
+        if bad_img || bad_tag {
+            out.push(f.id.clone());
+        }
+    }
+    Ok(out)
+}
+
 fn main() {
     let st: AppState = Arc::new(App { inner: Mutex::new(Inner { library: Value::Null, ui: json!({}), ..Default::default() }), generation: AtomicU64::new(0) });
     tauri::Builder::default()
@@ -1306,7 +1335,7 @@ fn main() {
         })
         .invoke_handler(tauri::generate_handler![
             get_state, rescan, pick_folder, save_library, start_drag, reveal, drag_fragment, save_fragment_wav, save_analysis, import_files, quit,
-            add_root, remove_root, set_excluded, list_subfolders, save_ui_settings, set_cover, rename_track
+            add_root, remove_root, set_excluded, list_subfolders, save_ui_settings, set_cover, rename_track, cover_audit
         ])
         .run(tauri::generate_context!())
         .expect("error al iniciar la app");

@@ -454,3 +454,4 @@ svg.lu{display:block;flex:none}
 @media (prefers-reduced-motion:reduce){.loading .bar::after{animation:none;width:100%;opacity:.4}}
 #toast.err{bottom:auto;top:52px}
 .ib svg,.btn svg,.star svg{pointer-events:none}
+#toast.err.note{border-color:var(--gold)}
