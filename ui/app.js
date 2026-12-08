@@ -1606,6 +1606,12 @@ wbox.addEventListener('wheel', e => {
   }
 }, { passive: false });
 document.addEventListener('wheel', e => { if (e.ctrlKey) e.preventDefault(); }, { passive: false });
+// El zoom de WebView2 queda activo (si se apaga, el pellizco del touchpad no llega a la onda).
+// Acá se frena el zoom de toda la ventana: Ctrl+rueda arriba, y Ctrl + / Ctrl - / Ctrl 0 con el teclado.
+// Fase de captura y sin stopPropagation: los atajos propios (Ctrl+número del modo guion) siguen andando.
+window.addEventListener('keydown', e => {
+  if ((e.ctrlKey || e.metaKey) && !e.altKey && /^(Equal|Minus|Digit0|NumpadAdd|NumpadSubtract|Numpad0)$/.test(e.code)) e.preventDefault();
+}, true);
 // barra de desplazamiento mini
 {
   const ws = $('#wscroll'); let sd = null;
