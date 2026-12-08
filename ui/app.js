@@ -49,7 +49,6 @@ const starIcon = (on, sz) => LUC(STAR_D, sz || 15, on);
 const ICON_X = LUC('<path d="M18 6 6 18"/><path d="m6 6 12 12"/>', 14);
 const ICON_X_SM = LUC('<path d="M18 6 6 18"/><path d="m6 6 12 12"/>', 11);
 const ICON_MUSIC = LUC('<path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>', 40);
-const ICON_PLAY_SM = LUC('<polygon points="6 3 20 12 6 21 6 3"/>', 11, true);
 const TICK = '<svg viewBox="0 0 12 12" width="10" height="10"><path d="M2 6.5l2.6 2.6L10 3.4" fill="none" stroke="currentColor" stroke-width="2"/></svg>';
 const CHEV = '<svg viewBox="0 0 10 10" width="10" height="10"><path d="M3 1l5 4-5 4z" fill="currentColor"/></svg>';
 const hasWave = an => !!an && an.duration > 0;
@@ -616,7 +615,7 @@ function renderGrid(force) {
     const cls = (selected.has(f.id) ? ' sel' : '') + (f.id === curId ? ' cur' : '') + (qk && trackHas(f.id, quick.cat, quick.val) ? ' has' : '');
     const meta = [hasWave(an) ? fmt(an.duration) : '', an && an.bpm ? '~' + Math.round(an.bpm) + ' BPM' : '', t && t.moments.length ? t.moments.length + (t.moments.length === 1 ? ' momento' : ' momentos') : ''].filter(Boolean).join(' · ');
     html += `<div class="row gcard${cls}" data-id="${esc(f.id)}" draggable="false" style="left:${x}px;top:${y}px;width:${gridCW}px;height:${gridCW + GRID_INFO}px">
-      <div class="gcov" style="height:${gridCW}px">${cu ? `<img loading="lazy" decoding="async" draggable="false" alt="" src="${esc(cu)}">` : `<span class="gnone">${ICON_MUSIC}</span>`}<span class="star${t && t.fav ? ' on' : ''}" data-act="fav" title="Favorito (F)">${starIcon(t && t.fav)}</span>${f.id === curId && !audio.paused ? `<span class="gplay">${ICON_PLAY_SM}</span>` : ''}</div>
+      <div class="gcov" style="height:${gridCW - 16}px">${cu ? `<img loading="lazy" decoding="async" draggable="false" alt="" src="${esc(cu)}">` : `<span class="gnone">${ICON_MUSIC}</span>`}<span class="star${t && t.fav ? ' on' : ''}" data-act="fav" title="Favorito (F)">${starIcon(t && t.fav)}</span></div>
       <div class="rname gname" title="${esc(f.name)}">${esc(dn(f))}</div><div class="gmeta">${esc(meta)}</div></div>`;
   }
   inner.innerHTML = html;
@@ -1379,12 +1378,13 @@ function renderPlayerInfo() {
   const we = $('#wave-empty'); we.hidden = !!f; we.style.display = f ? 'none' : ''; we.textContent = f ? '' : 'Elegí un tema para escucharlo';
   updateTime();
 }
+let playShown = null;
 function updateTime() {
   const d = curDur();
   $('#p-time').textContent = fmt(audio.currentTime || 0) + ' / ' + fmt(d);
   const anyPlay = !audio.paused || (cueFadeObj && cueFadeObj.running);
-  $('#b-play').innerHTML = anyPlay ? ICON_PAUSE : ICON_PLAY;
-  $('#b-play2').innerHTML = anyPlay ? ICON_PAUSE : ICON_PLAY;
+  // Solo se redibuja si cambió: redibujar a cada rato borraba el ícono bajo el mouse y se perdían clics.
+  if (playShown !== anyPlay) { playShown = anyPlay; $('#b-play').innerHTML = $('#b-play2').innerHTML = anyPlay ? ICON_PAUSE : ICON_PLAY; }
   $('#p-time2').textContent = $('#p-time').textContent;
   updatePDrag();
 }

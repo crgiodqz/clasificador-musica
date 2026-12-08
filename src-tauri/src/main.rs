@@ -1283,21 +1283,9 @@ fn main() {
         .plugin(tauri_plugin_dialog::init())
         .manage(st)
         .setup(|app| {
-            // Sin zoom de la pagina con pellizco: la interfaz usa el gesto para hacer zoom en la onda.
-            #[cfg(windows)]
-            if let Some(w) = app.get_webview_window("main") {
-                let _ = w.with_webview(|wv| unsafe {
-                    use webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2Settings5;
-                    use windows_core::Interface;
-                    if let Ok(core) = wv.controller().CoreWebView2() {
-                        if let Ok(settings) = core.Settings() {
-                            if let Ok(s5) = settings.cast::<ICoreWebView2Settings5>() {
-                                let _ = s5.SetIsPinchZoomEnabled(false);
-                            }
-                        }
-                    }
-                });
-            }
+            // El pellizco del touchpad queda activo: llega a la interfaz como Ctrl+rueda,
+            // que hace zoom en la onda; la interfaz cancela ese evento en el resto de la
+            // ventana para que no se agrande la página. (Apagarlo en WebView2 cortaba el gesto.)
             let _ = app;
             Ok(())
         })

@@ -46,8 +46,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           if [ "${{ github.ref_name }}" = "v0-4-1" ]; then
-            TAG=v0.4.1; FLAGS="--prerelease"
-            NOTES="Versión 0.4.1 (prueba): foco y selección en crema en vez del azul de Windows, textos secundarios más legibles, íconos uniformes, errores que dicen cómo seguir (con Ver detalle), aviso de carga al leer la carpeta y Limpiar filtros en la lista vacía. Descargá el zip, descomprimilo y abrí Clasificador-de-musica.exe."
+            TAG=v0.4.2; FLAGS="--prerelease"
+            NOTES="Versión 0.4.2 (prueba): arregla el botón de pausa que a veces no respondía, el texto cortado abajo de las tarjetas de la cuadrícula y el pellizco/desplazamiento con dos dedos en la onda; saca el play de las carátulas. Incluye lo de la 0.4.1: foco y selección en crema en vez del azul de Windows, textos secundarios más legibles, íconos uniformes, errores que dicen cómo seguir (con Ver detalle), aviso de carga al leer la carpeta y Limpiar filtros en la lista vacía. Descargá el zip, descomprimilo y abrí Clasificador-de-musica.exe."
           else
             TAG=v0.4.0; FLAGS="--latest"
             NOTES="Versión 0.4. Descargá el zip, descomprimilo y abrí Clasificador-de-musica.exe."
