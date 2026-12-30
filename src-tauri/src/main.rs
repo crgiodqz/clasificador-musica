@@ -342,8 +342,8 @@ fn default_library() -> Value {
         "version": 1,
         "categories": [
             cat("artista", "Artista", "#c9a24a", false, &[]),
-            cat("tipo", "Tipo", "#6fa8dc", true, &["Académica", "OST anime", "OST videojuego", "OST película", "OST serie", "Tango", "Beat"]),
-            cat("emocion", "Emoción", "#e06666", true, &["Épico", "Tenso", "Oscuro", "Melancólico", "Nostálgico", "Triunfal", "Tierno", "Misterioso", "Agresivo", "Solemne"]),
+            cat("tipo", "Tipo", "#6fa8dc", true, &["Académica", "OST anime", "OST videojuego", "OST cine y TV", "Tango", "Beat"]),
+            cat("emocion", "Emoción", "#e06666", true, &["Épico", "Tenso", "Oscuro", "Melancólico", "Nostálgico", "Triunfal", "Cálido", "Misterioso", "Agresivo", "Solemne"]),
             cat("copyright", "Reclamos", "#b4a7d6", true, &["Sin reclamos YouTube", "Sin reclamos TikTok", "Reclamo YouTube", "Reclamo TikTok"]),
             cat("usado", "Usado en", "#f6b26b", true, &[])
         ],
@@ -364,7 +364,7 @@ fn suggest(name: &str) -> Option<(Option<&'static str>, Option<&'static str>)> {
         ("Bake", "Bakemonogatari", "OST anime"),
         ("Monogatari", "Monogatari", "OST anime"),
         ("Silk", "Silksong", "OST videojuego"),
-        ("HMC", "Howl's Moving Castle", "OST película"),
+        ("HMC", "Howl's Moving Castle", "OST cine y TV"),
     ];
     for (p, a, t) in prefixes {
         if first == *p {
@@ -387,9 +387,9 @@ fn suggest(name: &str) -> Option<(Option<&'static str>, Option<&'static str>)> {
     }
     let others: &[(&str, Option<&str>, &str)] = &[
         ("great grey wolf sif", Some("Dark Souls"), "OST videojuego"),
-        ("who will know", Some("Shin Godzilla"), "OST película"),
-        ("black panther", Some("Black Panther: Wakanda Forever"), "OST película"),
-        ("over the garden wall", Some("Over the Garden Wall"), "OST serie"),
+        ("who will know", Some("Shin Godzilla"), "OST cine y TV"),
+        ("black panther", Some("Black Panther: Wakanda Forever"), "OST cine y TV"),
+        ("over the garden wall", Some("Over the Garden Wall"), "OST cine y TV"),
         ("café domínguez", Some("Ángel D'Agostino"), "Tango"),
         ("tango ", None, "Tango"),
         ("type beat", None, "Beat"),
